@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Murobbi - Login</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="login-page">
+    <div class="login-container">
+        <div class="login-header">
+            <div class="logo-container">
+                <div class="logo-icon"><i class="fas fa-mosque"></i></div>
+            </div>
+            <h1>Murobbi</h1>
+            <p class="subtitle">Sistem Absensi Pembina Pondok Pesantren</p>
+        </div>
+        <div class="login-card">
+            <div class="login-tabs">
+                <button class="tab-btn active" data-tab="pembina"><i class="fas fa-user-tie"></i> Pembina</button>
+                <button class="tab-btn" data-tab="admin"><i class="fas fa-user-shield"></i> Admin</button>
+            </div>
+            <form id="loginForm" class="login-form">
+                <div class="form-group">
+                    <label><i class="fas fa-user"></i> Username</label>
+                    <input type="text" id="username" placeholder="Masukkan username" required>
+                </div>
+                <div class="form-group">
+                    <label><i class="fas fa-lock"></i> Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="password" placeholder="Masukkan password" required>
+                        <button type="button" class="toggle-password" onclick="togglePassword()">
+                            <i class="fas fa-eye" id="eyeIcon"></i>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" class="btn-login" id="btnLogin">
+                    <i class="fas fa-sign-in-alt"></i> Masuk
+                </button>
+            </form>
+            <div class="login-info"><p><i class="fas fa-info-circle"></i> Akun dibuat oleh Administrator</p></div>
+        </div>
+        <div class="login-footer"><p>&copy; 2026 Murobbi. Dibuat untuk Pondok Pesantren.</p></div>
+    </div>
+
+    <script>
+        // ⚠️ GANTI URL INI DENGAN URL WEB APP ANDA DARI LANGKAH 1
+        const API_URL = 'GANTI_DENGAN_URL_WEB_APP_ANDA';
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const role = document.querySelector('.tab-btn.active').dataset.tab;
+            const btn = document.getElementById('btnLogin');
+
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'login', username, password, role })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    localStorage.setItem('murobbi_user', JSON.stringify(result.user));
+                    window.location.href = role === 'admin' ? 'admin.html' : 'pembina.html';
+                } else {
+                    showNotification(result.message, 'error');
+                }
+            } catch(err) {
+                showNotification('Koneksi gagal: ' + err.message, 'error');
+            }
+
+            btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Masuk';
+            btn.disabled = false;
+        });
+
+        function togglePassword() {
+            const input = document.getElementById('password');
+            const icon = document.getElementById('eyeIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('fa-eye', 'fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('fa-eye-slash', 'fa-eye');
+            }
+        }
+
+        function showNotification(message, type) {
+            const notif = document.createElement('div');
+            notif.className = `notification ${type}`;
+            notif.innerHTML = `<i class="fas fa-${type === 'error' ? 'exclamation-circle' : 'check-circle'}"></i> ${message}`;
+            document.body.appendChild(notif);
+            setTimeout(() => notif.remove(), 3000);
+        }
+    </script>
+</body>
+</html>
