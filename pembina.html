@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Murobbi - Panel Pembina</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="pembina-page">
+    <header class="pembina-header">
+        <div class="header-left">
+            <div class="user-avatar-small"><i class="fas fa-user-tie"></i></div>
+            <div><h3 id="pembinaName">Pembina</h3><p id="pembinaJabatan">Jabatan</p></div>
+        </div>
+        <button class="btn-logout-small" onclick="logout()"><i class="fas fa-sign-out-alt"></i></button>
+    </header>
+
+    <div class="time-status-bar">
+        <div class="current-time" id="currentTime">--:--:--</div>
+        <div class="session-status"><span class="status-dot"></span><span id="sessionText">Memuat...</span></div>
+    </div>
+
+    <main class="pembina-content">
+        <div class="sesi-cards">
+            <div class="sesi-card">
+                <div class="sesi-card-header subuh-bg"><i class="fas fa-sun"></i><span>Subuh</span></div>
+                <div class="sesi-card-body"><div class="sesi-time" id="subuhTime">05:00-06:30</div><div class="sesi-status"><span class="sesi-badge closed" id="badgeSubuh">Tertutup</span></div></div>
+            </div>
+            <div class="sesi-card">
+                <div class="sesi-card-header ashar-bg"><i class="fas fa-cloud-sun"></i><span>Ashar</span></div>
+                <div class="sesi-card-body"><div class="sesi-time" id="asharTime">16:30-18:00</div><div class="sesi-status"><span class="sesi-badge closed" id="badgeAshar">Tertutup</span></div></div>
+            </div>
+            <div class="sesi-card">
+                <div class="sesi-card-header isya-bg"><i class="fas fa-moon"></i><span>Isya</span></div>
+                <div class="sesi-card-body"><div class="sesi-time" id="isyaTime">22:00-23:30</div><div class="sesi-status"><span class="sesi-badge closed" id="badgeIsya">Tertutup</span></div></div>
+            </div>
+        </div>
+
+        <div class="absen-section" id="absenSection" style="display:none;">
+            <div class="absen-card">
+                <h3><i class="fas fa-map-marker-alt"></i> Absensi Lokasi</h3>
+                <p class="absen-info" id="absenInfo">Sesi aktif terdeteksi</p>
+
+                <div class="geofence-status-card" id="geofenceCard">
+                    <div class="geofence-icon"><i class="fas fa-satellite-dish" id="geoIcon"></i></div>
+                    <div class="geofence-info">
+                        <h4 id="geoTitle">Mendeteksi Lokasi...</h4>
+                        <p id="geoMessage">Aktifkan GPS dan izinkan akses lokasi</p>
+                    </div>
+                </div>
+
+                <div class="location-detail-card">
+                    <div class="loc-detail-item"><i class="fas fa-map-pin"></i><div><small>Koordinat Anda</small><p id="userCoords">-</p></div></div>
+                    <div class="loc-detail-item"><i class="fas fa-route"></i><div><small>Jarak ke Pondok</small><p id="userDistance">-</p></div></div>
+                    <div class="loc-detail-item"><i class="fas fa-bullseye"></i><div><small>Radius Diizinkan</small><p id="userRadius">-</p></div></div>
+                    <div class="loc-detail-item"><i class="fas fa-shield-alt"></i><div><small>Status Geofence</small><p id="geoStatus">-</p></div></div>
+                </div>
+
+                <div class="absen-note">
+                    <label>Keterangan (Opsional)</label>
+                    <textarea id="absenKeterangan" rows="3" placeholder="Keterangan..."></textarea>
+                </div>
+
+                <div class="absen-actions">
+                    <button class="btn-location" id="btnLocation" onclick="checkLocation()"><i class="fas fa-crosshairs"></i> Cek Lokasi & Absen</button>
+                    <button class="btn-absen" id="btnAbsen" onclick="submitAbsen()" style="display:none;"><i class="fas fa-check-circle"></i> Kirim Absensi</button>
+                </div>
+
+                <div class="geofence-warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <p>Absensi hanya dalam radius yang ditentukan. Lokasi diverifikasi ketat.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="my-history">
+            <h3><i class="fas fa-history"></i> Riwayat Saya</h3>
+            <div class="history-list" id="myHistoryList"><p class="empty-state">Memuat...</p></div>
+        </div>
+    </main>
+
+    <div class="modal" id="successModal">
+        <div class="modal-content modal-success">
+            <div class="success-icon"><i class="fas fa-check-circle"></i></div>
+            <h3>Absensi Berhasil!</h3>
+            <p id="successMessage"></p>
+            <button class="btn-primary" onclick="closeModal('successModal')">Tutup</button>
+        </div>
+    </div>
+
+    <script>
+        // ⚠️ GANTI URL INI DENGAN URL WEB APP ANDA
+        const API_URL = 'GANTI_DENGAN_URL_WEB_APP_ANDA';
+
+        const currentUser = JSON.parse(localStorage.getItem('murobbi_user') || 'null');
+        if (!currentUser || currentUser.role !== 'pembina') window.location.href = 'index.html';
+        document.getElementById('pembinaName').textContent = currentUser.nama;
+        document.getElementById('pembinaJabatan').textContent = currentUser.jabatan;
+
+        let currentSession = null, userLat = null, userLng = null, lokasiData = null, timeSettings = null, isLocationValid = false;
+
+        async function loadInitialData() {
+            try {
+                const [l, t, a] = await Promise.all([
+                    fetch(`${API_URL}?action=getLokasi`),
+                    fetch(`${API_URL}?action=getTimeSettings`),
+                    fetch(`${API_URL}?action=getAbsensi`)
+                ]);
+                lokasiData = (await l.json()).data;
+                timeSettings = (await t.json()).data;
+                const absenData = (await a.json()).data;
+                if (timeSettings) {
+                    document.getElementById('subuhTime').textContent = `${timeSettings.subuh.open} - ${timeSettings.subuh.close}`;
+                    document.getElementById('asharTime').textContent = `${timeSettings.ashar.open} - ${timeSettings.ashar.close}`;
+                    document.getElementById('isyaTime').textContent = `${timeSettings.isya.open} - ${timeSettings.isya.close}`;
+                }
+                loadMyHistory(absenData);
+                updateTime();
+                setInterval(updateTime, 1000);
+            } catch(err) { document.getElementById('sessionText').textContent = 'Gagal koneksi'; }
+        }
+
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString('id-ID',{hour12:false});
+            if (!timeSettings) return;
+            const ct = now.getHours()*60+now.getMinutes();
+            let active = null;
+            ['subuh','ashar','isya'].forEach(s => {
+                const [oh,om] = timeSettings[s].open.split(':').map(Number);
+                const [ch,cm] = timeSettings[s].close.split(':').map(Number);
+                const open = ct >= (oh*60+om) && ct <= (ch*60+cm);
+                const b = document.getElementById(`badge${s.charAt(0).toUpperCase()+s.slice(1)}`);
+                b.className = `sesi-badge ${open?'open':'closed'}`;
+                b.textContent = open?'Terbuka':'Tertutup';
+                if (open) active = s;
+            });
+            currentSession = active;
+            const st = document.getElementById('sessionText');
+            const dot = document.querySelector('.status-dot');
+            if (active) { st.textContent = `Sesi ${active.charAt(0).toUpperCase()+active.slice(1)} Aktif`; dot.style.background='#4CAF50'; document.getElementById('absenSection').style.display='block'; }
+            else { st.textContent = 'Tidak ada sesi aktif'; dot.style.background='#f44336'; document.getElementById('absenSection').style.display='none'; }
+        }
+
+        async function checkLocation() {
+            if (!lokasiData) { updateGeoUI('error','Lokasi Belum Dikonfigurasi','Admin belum mengatur lokasi.'); return; }
+            const btn = document.getElementById('btnLocation');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Mendeteksi...';
+            btn.disabled = true;
+
+            if (!navigator.geolocation) { updateGeoUI('error','GPS Tidak Didukung',''); btn.disabled=false; btn.innerHTML='<i class="fas fa-crosshairs"></i> Cek Lokasi & Absen'; return; }
+
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                userLat = pos.coords.latitude;
+                userLng = pos.coords.longitude;
+                const acc = pos.coords.accuracy;
+                document.getElementById('userCoords').textContent = `${userLat.toFixed(6)}, ${userLng.toFixed(6)}`;
+                document.getElementById('userRadius').textContent = `${lokasiData.radius} meter`;
+                const dist = calcDist(userLat, userLng, lokasiData.lat, lokasiData.lng);
+                document.getElementById('userDistance').textContent = `${dist.toFixed(1)} meter`;
+                const strictR = Math.max(lokasiData.radius - 10, 5);
+
+                if (dist > strictR) {
+                    isLocationValid = false;
+                    updateGeoUI('error','Diluar Area Absensi',`Anda ${dist.toFixed(0)}m dari pondok. Maks ${strictR}m.`);
+                    document.getElementById('geoStatus').textContent='❌ Ditolak';
+                    document.getElementById('geoStatus').style.color='#f44336';
+                    document.getElementById('btnAbsen').style.display='none';
+                } else if (acc > 50) {
+                    isLocationValid = false;
+                    updateGeoUI('warning','Akurasi GPS Rendah',`Akurasi ${acc.toFixed(0)}m. Cari area terbuka.`);
+                    document.getElementById('geoStatus').textContent='⚠️ Akurasi rendah';
+                    document.getElementById('geoStatus').style.color='#FF9800';
+                    document.getElementById('btnAbsen').style.display='none';
+                } else {
+                    isLocationValid = true;
+                    updateGeoUI('success','Dalam Area Absensi ✓',`Jarak: ${dist.toFixed(1)}m (Maks: ${strictR}m)`);
+                    document.getElementById('geoStatus').textContent='✅ Valid';
+                    document.getElementById('geoStatus').style.color='#4CAF50';
+                    document.getElementById('btnAbsen').style.display='inline-block';
+                }
+                btn.innerHTML='<i class="fas fa-crosshairs"></i> Cek Lokasi & Absen';
+                btn.disabled=false;
+            }, (err) => {
+                let msg='Gagal deteksi';
+                if (err.code===1) msg='Izin lokasi ditolak!';
+                else if (err.code===2) msg='GPS tidak tersedia.';
+                else if (err.code===3) msg='Timeout GPS.';
+                updateGeoUI('error','Gagal Deteksi',msg);
+                btn.innerHTML='<i class="fas fa-crosshairs"></i> Cek Lokasi & Absen';
+                btn.disabled=false;
+            }, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
+        }
+
+        function updateGeoUI(type, title, msg) {
+            const card = document.getElementById('geofenceCard');
+            const icon = document.getElementById('geoIcon');
+            card.className = `geofence-status-card geo-${type}`;
+            icon.className = `fas fa-${type==='success'?'check-circle':type==='warning'?'exclamation-triangle':'times-circle'}`;
+            document.getElementById('geoTitle').textContent = title;
+            document.getElementById('geoMessage').textContent = msg;
+        }
+
+        async function submitAbsen() {
+            if (!isLocationValid) { alert('Lokasi tidak valid!'); return; }
+            const btn = document.getElementById('btnAbsen');
+            btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Mengirim...';
+            btn.disabled=true;
+
+            const data = { action:'submitAbsen', pembinaId:currentUser.id, nama:currentUser.nama, jabatan:currentUser.jabatan, sesi:currentSession, latitude:userLat, longitude:userLng, keterangan:document.getElementById('absenKeterangan').value };
+            try {
+                const res = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+                const r = await res.json();
+                if (r.success) {
+                    document.getElementById('successMessage').textContent = `Absensi ${currentSession} berhasil! Jarak: ${r.distance}m`;
+                    document.getElementById('successModal').classList.add('show');
+                    document.getElementById('btnAbsen').style.display='none';
+                    document.getElementById('btnLocation').style.display='inline-block';
+                    document.getElementById('absenKeterangan').value='';
+                    isLocationValid=false;
+                    loadInitialData();
+                } else alert(r.message);
+            } catch(err) { alert('Gagal: '+err.message); }
+            btn.innerHTML='<i class="fas fa-check-circle"></i> Kirim Absensi';
+            btn.disabled=false;
+        }
+
+        function calcDist(lat1,lon1,lat2,lon2) {
+            const R=6371e3, φ1=lat1*Math.PI/180, φ2=lat2*Math.PI/180, Δφ=(lat2-lat1)*Math.PI/180, Δλ=(lon2-lon1)*Math.PI/180;
+            const a=Math.sin(Δφ/2)*Math.sin(Δφ/2)+Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)*Math.sin(Δλ/2);
+            return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+        }
+
+        function loadMyHistory(data) {
+            const my = (data||[]).filter(a=>a.pembinaId===currentUser.id).reverse().slice(0,20);
+            const list = document.getElementById('myHistoryList');
+            if (my.length===0) { list.innerHTML='<p class="empty-state">Belum ada riwayat</p>'; return; }
+            list.innerHTML = my.map(a=>`<div class="history-item"><div class="history-icon ${a.sesi}"><i class="fas fa-${a.sesi==='subuh'?'sun':a.sesi==='ashar'?'cloud-sun':'moon'}"></i></div><div class="history-info"><h4>${a.sesi.charAt(0).toUpperCase()+a.sesi.slice(1)}</h4><p>${a.date} • ${a.time}</p>${a.keterangan?`<small>${a.keterangan}</small>`:''}</div><div class="history-status"><span class="badge badge-success">Hadir</span><small>${a.distance}m</small></div></div>`).join('');
+        }
+
+        function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+        function logout() { localStorage.removeItem('murobbi_user'); window.location.href='index.html'; }
+        loadInitialData();
+    </script>
+</body>
+</html>
