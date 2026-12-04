@@ -285,8 +285,7 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        // ⚠️ GANTI URL INI DENGAN URL WEB APP ANDA
-        const API_URL = 'GANTI_DENGAN_URL_WEB_APP_ANDA';
+        const API_URL = 'https://script.google.com/macros/s/AKfycbyYtnxxyRB17EVbA-qhKMSbfQp0765eMvdSGKjzJFnupiKCJS-oZiXGJux9wo5_OWjr/exec';
 
         const currentUser = JSON.parse(localStorage.getItem('murobbi_user') || 'null');
         if (!currentUser || currentUser.role !== 'admin') window.location.href = 'index.html';
@@ -325,9 +324,10 @@
                 allPembinas = (await p.json()).data || [];
                 allAbsensi = (await a.json()).data || [];
                 currentLokasi = (await l.json()).data;
-                updateDashboard((await t.json()).data);
+                const timeData = (await t.json()).data;
+                updateDashboard(timeData);
                 loadPembinaTable();
-                loadTimeSettings((await t.json()).data);
+                loadTimeSettings(timeData);
                 filterRiwayat();
             } catch(err) { showNotif('Gagal: '+err.message, 'error'); }
         }
